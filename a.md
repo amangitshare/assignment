@@ -1,0 +1,9 @@
+==================================================
+📈 FINAL COMPLIANCE AUTHORISED CAPITAL RECONCILIATION TABLE
+==================================================
+
+| Date of Change | Meeting Type  | Transaction Description                   | From Capital State    | To Capital State    | Row Status            | Data Integrity Warning & Discrepancy Logs                                                                                              | Source Data Lineage                                       |
+| :------------- | :------------ | :---------------------------------------- | :-------------------- | :------------------ | :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------- |
+| 05/02/2018     | Board Meeting | Return of Share Allotment Guardrail Check | Initial Capital Setup | **₹ 300,000.00**    | `RECONCILED`          | All linked deployment documents reconciled successfully with 100% precision.                                                           | _.md_                                                     |
+| 22/03/2018     | EGM           | Increase in Authorised Share Capital      | ₹ 300,000.00          | **₹ 300,000.00**    | `RECONCILED`          | All linked deployment documents reconciled successfully with 100% precision.                                                           | _:Board Meeting.md, ./EGM.md, : Notice of EGM.md, SH7.md_ |
+| 15/05/2019     | Board Meeting | Increase in Authorised Share Capital      | ₹ 300,000.00          | **FLAGGED_UNKNOWN** | `FLAGGED_DISCREPANCY` | Inter-Doc Mismatch: Contradicting tracking parameters found across linked files. Distinct figures captured: ['9,600.00', '300,000.00'] | _: , :List of Allottees.md, PAS-3 Form.md_                |

@@ -53,9 +53,14 @@ class CorporateEvolutionEngine:
         self.docs_directory = docs_directory
         self.raw_extractions: List[RawEventExtraction] = []
         
-        # Core OpenRouter/LLM Setup mirroring your reference framework
+        # Core OpenRouter/LLM Setup - Using environment variables for flexibility
+        model_name = os.getenv("OPENROUTER_MODEL_NAME", "nvidia/nemotron-3-super-120b-a12b:free")
+        if not model_name.startswith("openrouter/"):
+            model_name = f"openrouter/{model_name}"
+            
+        print(f"🤖 Initializing LLM with model: {model_name}")
         self.llm = LLM(
-            model="openrouter/nvidia/nemotron-3-super-120b-a12b:free",
+            model=model_name,
             temperature=0.0,
         )
 
@@ -72,16 +77,38 @@ class CorporateEvolutionEngine:
             for filename in files:
                 if filename.endswith(".md"):
                     file_path = os.path.join(root, filename)
-                    with open(file_path, "r", encoding="utf-8") as f:
-                        content = f.read()
-                    
-                    # Compute content signature hash
-                    content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
-                    if content_hash not in seen_hashes:
-                        seen_hashes.add(content_hash)
-                        unique_documents[filename] = content
+                    try:
+                        with open(file_path, "r", encoding="utf-8") as f:
+                            content = f.read()
+                        
+                        # Compute content signature hash
+                        content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
+                        if content_hash not in seen_hashes:
+                            seen_hashes.add(content_hash)
+                            unique_documents[filename] = content
+                    except Exception as e:
+                        print(f"⚠️ Failed to read file {file_path}: {e}")
                         
         return unique_documents
+
+    def load_md_files(self) -> Dict[str, str]:
+        """Reads all markdown documents from the directory recursively without deduplication."""
+        documents = {}
+
+        if not os.path.exists(self.docs_directory):
+            raise FileNotFoundError(f"Directory path '{self.docs_directory}' does not exist.")
+
+        for root, _, files in os.walk(self.docs_directory):
+            for filename in files:
+                if filename.endswith(".md"):
+                    file_path = os.path.join(root, filename)
+                    try:
+                        with open(file_path, "r", encoding="utf-8") as f:
+                            documents[filename] = f.read()
+                    except Exception as e:
+                        print(f"⚠️ Failed to read file {file_path}: {e}")
+                        
+        return documents
 
     def build_extraction_crew(self, doc_name: str, doc_content: str) -> Crew:
         """Assembles isolated CrewAI architecture to extract metadata out of one document."""
@@ -115,21 +142,34 @@ class CorporateEvolutionEngine:
         return Crew(agents=[extractor_agent], tasks=[extraction_task], process=Process.sequential, verbose=False)
 
     def run_batch_extraction(self):
-        """Iterates through deduplicated markdown batch and harvests facts."""
-        documents = self.load_and_deduplicate_md_files()
-        print(f"🚀 Loaded {len(documents)} unique markdown filings for execution processing...")
+        """Iterates through markdown batch and harvests facts."""
+        documents = self.load_md_files()
+        print(f"🚀 Loaded {len(documents)} markdown filings for execution processing...")
         
         for name, text in documents.items():
             print(f"📁 Analyzing data parameters inside: {name}")
-            crew = self.build_extraction_crew(name, text)
-            raw_result = crew.kickoff()
-            
-            # Extract structured output from CrewAI response
             try:
-                extracted_data = RawEventExtraction.model_validate_json(raw_result.raw)
-                self.raw_extractions.append(extracted_data)
+                crew = self.build_extraction_crew(name, text)
+                raw_result = crew.kickoff()
+                
+                if not raw_result or not raw_result.raw:
+                    print(f"⚠️ Empty response received for document {name}")
+                    continue
+
+                # Extract structured output from CrewAI response
+                try:
+                    # CrewAI with output_json puts the validated object in .pydantic if successful
+                    if hasattr(raw_result, 'pydantic') and raw_result.pydantic:
+                        extracted_data = raw_result.pydantic
+                    else:
+                        extracted_data = RawEventExtraction.model_validate_json(raw_result.raw)
+                    
+                    self.raw_extractions.append(extracted_data)
+                except Exception as e:
+                    print(f"⚠️ Failed to map Pydantic validation structure on document {name}: {e}")
+                    print(f"Raw output was: {raw_result.raw[:200]}...")
             except Exception as e:
-                print(f"⚠️ Failed to map Pydantic validation structure on document {name}: {e}")
+                print(f"❌ Critical error during extraction for document {name}: {e}")
 
     def synthesize_evolution_timeline(self) -> List[FinalTimelineRow]:
         """Executes the multi-tiered defensive validation logic across grouped event bundles."""
