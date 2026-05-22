@@ -1,5 +1,6 @@
 import os
 import re
+import json
 import hashlib
 from typing import List, Optional, Dict, Literal
 from pydantic import BaseModel, Field
@@ -156,6 +157,17 @@ class CorporateEvolutionEngine:
                     print(f"⚠️ Empty response received for document {name}")
                     continue
 
+                # Human readable formatting for the raw output - Always print for visibility
+                print(f"📄 Raw LLM Output for {name}:")
+                try:
+                    # Attempt to pretty-print as JSON if possible
+                    parsed_json = json.loads(raw_result.raw)
+                    print(json.dumps(parsed_json, indent=4))
+                except:
+                    # Fallback to plain text print
+                    print(raw_result.raw)
+                print("-" * 30)
+
                 # Extract structured output from CrewAI response
                 try:
                     # CrewAI with output_json puts the validated object in .pydantic if successful
@@ -167,7 +179,7 @@ class CorporateEvolutionEngine:
                     self.raw_extractions.append(extracted_data)
                 except Exception as e:
                     print(f"⚠️ Failed to map Pydantic validation structure on document {name}: {e}")
-                    print(f"Raw output was: {raw_result.raw[:200]}...")
+                    
             except Exception as e:
                 print(f"❌ Critical error during extraction for document {name}: {e}")
 
@@ -299,7 +311,7 @@ class CorporateEvolutionEngine:
 
 if __name__ == "__main__":
     # Point directly to the folder target directory "input-data" as requested
-    TARGET_DIR = "./input-data"
+    TARGET_DIR = "./sample1"
     
     if not os.path.exists(TARGET_DIR):
         print(f"Creating '{TARGET_DIR}' folder directory. Please place your .md source documents inside it and rerun script.")
