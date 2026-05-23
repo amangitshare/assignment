@@ -7,7 +7,8 @@ from pydantic import BaseModel, Field
 from crewai import Agent, Task, Crew, Process, LLM
 from dotenv import load_dotenv
 
-load_dotenv()
+# Use override=True to ensure .env variables take precedence over system environment variables
+load_dotenv(override=True)
 
 # =====================================================================
 # 1. PYDANTIC SCHEMAS FOR STRUCTURED OUTPUTS & VERIFICATION
@@ -23,6 +24,7 @@ class ShareClassBreakdown(BaseModel):
     total_nominal_value: float = Field(description="Total value (shares * face_value) in INR")
 
 class RawEventExtraction(BaseModel):
+    company_name: str = Field(description="Full legal name of the company as stated in the document")
     document_name: str = Field(description="Name of the file being processed")
     document_type: Literal["SH-7", "PAS-3", "BOARD_RESOLUTION", "EGM_MINUTES", "NOTICE_OF_EGM", "MOA", "UNKNOWN"]
     meeting_date: Optional[str] = Field(None, description="The date of the meeting/resolution in DD/MM/YYYY format")
@@ -53,6 +55,7 @@ class CorporateEvolutionEngine:
     def __init__(self, docs_directory: str):
         self.docs_directory = docs_directory
         self.raw_extractions: List[RawEventExtraction] = []
+        self.detected_company_name: Optional[str] = None
         
         # Core OpenRouter/LLM Setup - Using environment variables for flexibility
         model_name = os.getenv("OPENROUTER_MODEL_NAME", "nvidia/nemotron-3-super-120b-a12b:free")
@@ -116,7 +119,7 @@ class CorporateEvolutionEngine:
         
         extractor_agent = Agent(
             role="Corporate Compliance Compliance Analyst",
-            goal="Read corporate markdown filings and isolate structural share records with absolute precision.",
+            goal="Read corporate markdown filings and isolate structural share records and company identification with absolute precision.",
             backstory="You are a meticulous compliance auditor specialized in Indian MCA filings (SH-7, PAS-3) and corporate resolutions.",
             verbose=False,
             allow_delegation=False,
@@ -128,6 +131,7 @@ class CorporateEvolutionEngine:
                 f"Analyze the markdown document text provided below from the file '{doc_name}'.\n"
                 f"Extract data matching the schema framework.\n\n"
                 f"CRITICAL ASSIGNMENT INSTRUCTIONS:\n"
+                f"0. Identify the full legal 'company_name' of the entity this document pertains to.\n"
                 f"1. Isolate the 'meeting_date' if mentioned in headers or transaction tables.\n"
                 f"2. Look for target authorized capitals in two distinct fields: the formal clause/form input area (resolution_block_capital) "
                 f"and the surrounding explanatory narrative/background statements (explanatory_block_capital).\n"
@@ -177,6 +181,10 @@ class CorporateEvolutionEngine:
                         extracted_data = RawEventExtraction.model_validate_json(raw_result.raw)
                     
                     self.raw_extractions.append(extracted_data)
+                    
+                    # Store the company name from the first valid extraction if not already set
+                    if not self.detected_company_name and extracted_data.company_name:
+                        self.detected_company_name = extracted_data.company_name
                 except Exception as e:
                     print(f"⚠️ Failed to map Pydantic validation structure on document {name}: {e}")
                     
@@ -269,7 +277,7 @@ class CorporateEvolutionEngine:
             # Finalize fields based on validation outcome
             if row_status == "FLAGGED_DISCREPANCY":
                 to_capital_str = "FLAGGED_UNKNOWN"
-                notes = " | ".join(discrepancy_logs)
+                notes = "; ".join(discrepancy_logs)
             else:
                 to_capital_str = f"₹ {detected_to_cap:,.2f}" if detected_to_cap else "Unchanged"
                 notes = "All linked deployment documents reconciled successfully with 100% precision."
@@ -344,3 +352,14 @@ if __name__ == "__main__":
         )
         
     print(markdown_table)
+    
+    # Save results to a file named <company-name>.md
+    company_filename = engine.detected_company_name if engine.detected_company_name else "Reconciliation_Report"
+    # Sanitize filename (remove characters that might be invalid in file names)
+    company_filename = re.sub(r'[\\/*?:"<>|]', "", company_filename).strip().replace(" ", "_")
+    output_file = f"{company_filename}.md"
+    
+    print(f"💾 Saving final results to: {output_file}")
+    with open(output_file, "w", encoding="utf-8") as f:
+        f.write("# 📈 FINAL COMPLIANCE AUTHORISED CAPITAL RECONCILIATION TABLE\n\n")
+        f.write(markdown_table)
