@@ -1,0 +1,18 @@
+name: extraction_task
+version: 1.0.0
+description: Task for extracting corporate compliance data from markdown filings.
+template: |
+  Analyze the markdown document text provided below from the file '{{ doc_name }}'.
+  Extract data matching the schema framework.
+
+  CRITICAL ASSIGNMENT INSTRUCTIONS:
+  0. Identify the full legal 'company_name' of the entity this document pertains to.
+  1. Isolate the 'meeting_date' if mentioned in headers or transaction tables.
+  2. Look for target authorized capitals in two distinct fields: the formal clause/form input area (resolution_block_capital) and the surrounding explanatory narrative/background statements (explanatory_block_capital).
+  3. Break down the shares array tracking count, face value, and nominal totals.
+  4. Provide the exact string segment from the text as a citation tracker.
+
+  --- START DOCUMENT CONTENT ---
+  {{ doc_content }}
+  --- END DOCUMENT CONTENT ---
+expected_output: A perfectly filled structured JSON object mapping the document's internal capital parameters.

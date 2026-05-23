@@ -3,11 +3,12 @@
 Stage 3: Accounting Engine & Final Report Generator
 ===================================================
 Consumes the frozen, validated graph JSON database file, runs accounting 
-reconciliation routines, and outputs the final regulatory prospectus timeline table.
+reconciliation routines, and outputs the final regulatory prospectus timeline 
+exclusively into a clean Markdown document file.
 
 Usage:
 ------
-python stage3_processor.py verified_graph_ALPHA_TECH_SOLUTIONS_PRIVATE_LIMITED.json
+python stage3_processor.py <path_to_verified_graph_json_file>
 """
 
 import sys
@@ -43,7 +44,7 @@ class EvolutionProcessor:
         mappings = graph["user_mappings"]
         extractions = graph["raw_extractions"]
 
-        # Invert lookup map dictionary to access data elements via mapped index tokens
+        # Adaptable inverted lookup translation matrix dictionary 
         id_to_meta = {}
         idx = 1
         for name, data in extractions.items():
@@ -58,11 +59,11 @@ class EvolutionProcessor:
             bundle = [id_to_meta[did] for did in doc_ids if did in id_to_meta]
             if not bundle: continue
 
-            is_alteration = any(d["document_type"] in ["SH-7", "EGM_MINUTES", "BOARD_RESOLUTION"] for d in bundle)
-            is_allotment = any(d["document_type"] == "PAS-3" for d in bundle)
-            lineage_str = ", ".join([d["document_name"] for d in bundle])
+            is_alteration = any(d.get("document_type") in ["SH-7", "EGM_MINUTES", "BOARD_RESOLUTION"] for d in bundle)
+            is_allotment = any(d.get("document_type") == "PAS-3" for d in bundle)
+            lineage_str = ", ".join([d.get("document_name", "Unknown File") for d in bundle])
             
-            meeting = "EGM" if any(d["document_type"] == "EGM_MINUTES" for d in bundle) else "Board Meeting"
+            meeting = "EGM" if any(d.get("document_type") == "EGM_MINUTES" for d in bundle) else "Board Meeting"
             if is_allotment and not is_alteration: 
                 meeting = "Allotment Snapshot"
 
@@ -72,31 +73,39 @@ class EvolutionProcessor:
 
             for doc in bundle:
                 # Firewall Rule A: Cross-Company Information Leakage Inspection
-                sanitized_comp = re.sub(r'[\\/*?:"<>|]', "", doc["company_name"]).strip().replace(" ", "_")
-                if sanitized_comp != company:
+                doc_company = doc.get("company_name", "")
+                sanitized_comp = re.sub(r'[\\/*?:"<>|]', "", doc_company).strip().replace(" ", "_")
+                if sanitized_comp and sanitized_comp != company:
                     status = "FLAGGED_DISCREPANCY"
-                    warnings.append(f"CRITICAL ENTITY MISMATCH: Leakage identified inside document reference '{doc['document_name']}'.")
+                    warnings.append(f"CRITICAL ENTITY MISMATCH: Leakage identified inside document reference '{doc.get('document_name')}'.")
 
                 # Firewall Rule B: Document Field Context Self-Contradiction Engine Checks
-                if doc["resolution_block_capital"] and doc["explanatory_block_capital"]:
-                    if doc["resolution_block_capital"] != doc["explanatory_block_capital"]:
+                res_cap = doc.get("resolution_block_capital")
+                exp_cap = doc.get("explanatory_block_capital")
+                if res_cap and exp_cap:
+                    if float(res_cap) != float(exp_cap):
                         status = "FLAGGED_DISCREPANCY"
-                        warnings.append(f"INTERNAL NARRATIVE CONTRADICTION inside '{doc['document_name']}': Form input field indicates ₹{doc['resolution_block_capital']:,.2f} but background text details ₹{doc['explanatory_block_capital']:,.2f}.")
+                        warnings.append(f"INTERNAL NARRATIVE CONTRADICTION inside '{doc.get('document_name')}': Form input field indicates ₹{float(res_cap):,.2f} but background text details ₹{float(exp_cap):,.2f}.")
 
                 # Firewall Rule C: Share-Class Breakdowns Mathematical Verification Checks
-                for share in doc["shares_breakdown"]:
-                    calculated_nominal = share["number_of_shares"] * share["face_value"]
-                    if abs(calculated_nominal - share["total_nominal_value"]) > 0.05:
+                shares_breakdown = doc.get("shares_breakdown", [])
+                for share in shares_breakdown:
+                    num_shares = share.get("number_of_shares", 0)
+                    face_val = share.get("face_value", 0)
+                    nominal_val = share.get("total_nominal_value", 0)
+                    
+                    calculated_nominal = float(num_shares) * float(face_val)
+                    if abs(calculated_nominal - float(nominal_val)) > 0.05:
                         status = "FLAGGED_DISCREPANCY"
-                        warnings.append(f"MATH DISCREPANCY FAULT inside '{doc['document_name']}': Share Class breakdown mismatch. {share['number_of_shares']:,} shares @ face value ₹{share['face_value']} does not evaluate to listed nominal value total of ₹{share['total_nominal_value']:,.2f}.")
+                        warnings.append(f"MATH DISCREPANCY FAULT inside '{doc.get('document_name')}': Share Class breakdown mismatch. {num_shares:,} shares @ face value ₹{face_val} does not evaluate to listed nominal value total of ₹{nominal_val:,.2f}.")
 
-                if doc["document_type"] == "SH-7":
-                    target_cap = doc["resolution_block_capital"]
-                elif not target_cap:
-                    target_cap = doc["resolution_block_capital"] or doc["explanatory_block_capital"]
+                if doc.get("document_type") == "SH-7" and res_cap:
+                    target_cap = float(res_cap)
+                elif not target_cap and (res_cap or exp_cap):
+                    target_cap = float(res_cap) if res_cap else float(exp_cap)
 
             # Firewall Rule D: Inter-Document Cross-Verification Check within Same Bundle Date Cluster
-            unique_caps = {d["resolution_block_capital"] for d in bundle if d["resolution_block_capital"]}
+            unique_caps = {float(d["resolution_block_capital"]) for d in bundle if d.get("resolution_block_capital")}
             if len(unique_caps) > 1:
                 status = "FLAGGED_DISCREPANCY"
                 warnings.append(f"CROSS-DOCUMENT PARALLEL MISMATCH: Multiple conflicting totals uncovered inside the same event cluster date loop. Found: {list(unique_caps)}")
@@ -133,7 +142,8 @@ class EvolutionProcessor:
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or not sys.argv[1].endswith(".json"):
-        print("❌ Usage Error: python stage3_processor.py verified_graph_ALPHA_TECH_SOLUTIONS_PRIVATE_LIMITED.json")
+        print("❌ Usage Error: Provide the specific JSON graph snapshot target path parameter token.")
+        print("👉 Format: python stage3_processor.py verified_graph_ALPHA_TECH_SOLUTIONS_PRIVATE_LIMITED.json")
         sys.exit(1)
 
     json_filepath = sys.argv[1]
@@ -155,12 +165,17 @@ if __name__ == "__main__":
     for r in rows:
         table_md += f"| {r.date_of_change} | {r.meeting_type} | {r.particulars} | {r.from_capital} | **{r.to_capital}** | `{r.row_status}` | {r.integrity_notes} | *{r.lineage}* |\n"
 
-    print("\n📈 FINAL COMPLIANCE AUTHORISED CAPITAL RECONCILIATION TABLE\n" + "="*75)
-    print(table_md)
+    # Compute clean file output naming scheme paths using original working directories context bases
+    target_dir = os.path.dirname(json_filepath) if os.path.dirname(json_filepath) else "."
+    rep_name = os.path.join(target_dir, f"DRHP_Capital_Structure_{graph_data['company_name']}.md")
 
-    rep_name = f"DRHP_Capital_Structure_{graph_data['company_name']}.md"
+    # Open file handler directly to output the markdown log records to disk space
     with open(rep_name, "w", encoding="utf-8") as f:
         f.write(f"# 📊 DRHP COMPLIANCE RECONCILIATION REPORT: {graph_data['company_name'].replace('_', ' ')}\n\n")
-        f.write(graph_data["diff_report"] + "\n\n## 📜 CHRONOLOGICAL EVOLUTION TIMELINE\n" + table_md)
+        f.write(graph_data.get("diff_report", "### 🔍 HUMAN REVIEW REVISION LOG & STRUCTURAL AUDIT TRAIL\n✅ No manual additions mapped.") + "\n\n")
+        f.write("## 📜 CHRONOLOGICAL SHARE CAPITAL EVOLUTION TIMELINE\n\n")
+        f.write(table_md)
 
-    print(f"✅ [STAGE 3 SUCCESS] Financial timeline compilation finish. Final report written to: '{rep_name}'\n")
+    # Muted table_md printing here to strictly output to file instead of terminal console
+    print(f"✅ [STAGE 3 SUCCESS] Financial timeline calculations completed.")
+    print(f"💾 Prospectus alignment markdown report saved cleanly to: '{rep_name}'\n")
