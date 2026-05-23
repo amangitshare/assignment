@@ -6,6 +6,7 @@ from typing import List, Optional, Dict, Literal
 from pydantic import BaseModel, Field
 from crewai import Agent, Task, Crew, Process, LLM
 from dotenv import load_dotenv
+from prompt_engine import manager
 
 # Use override=True to ensure .env variables take precedence over system environment variables
 load_dotenv(override=True)
@@ -115,31 +116,22 @@ class CorporateEvolutionEngine:
         return documents
 
     def build_extraction_crew(self, doc_name: str, doc_content: str) -> Crew:
-        """Assembles isolated CrewAI architecture to extract metadata out of one document."""
+        """Assembles isolated CrewAI architecture to extract metadata out of one document using standardized prompts."""
         
+        agent_config = manager.render_agent("extraction_agent")
         extractor_agent = Agent(
-            role="Corporate Compliance Compliance Analyst",
-            goal="Read corporate markdown filings and isolate structural share records and company identification with absolute precision.",
-            backstory="You are a meticulous compliance auditor specialized in Indian MCA filings (SH-7, PAS-3) and corporate resolutions.",
+            role=agent_config["role"],
+            goal=agent_config["goal"],
+            backstory=agent_config["backstory"],
             verbose=False,
             allow_delegation=False,
             llm=self.llm
         )
 
+        task_config = manager.render_task("extraction_task", {"doc_name": doc_name, "doc_content": doc_content})
         extraction_task = Task(
-            description=(
-                f"Analyze the markdown document text provided below from the file '{doc_name}'.\n"
-                f"Extract data matching the schema framework.\n\n"
-                f"CRITICAL ASSIGNMENT INSTRUCTIONS:\n"
-                f"0. Identify the full legal 'company_name' of the entity this document pertains to.\n"
-                f"1. Isolate the 'meeting_date' if mentioned in headers or transaction tables.\n"
-                f"2. Look for target authorized capitals in two distinct fields: the formal clause/form input area (resolution_block_capital) "
-                f"and the surrounding explanatory narrative/background statements (explanatory_block_capital).\n"
-                f"3. Break down the shares array tracking count, face value, and nominal totals.\n"
-                f"4. Provide the exact string segment from the text as a citation tracker.\n\n"
-                f"--- START DOCUMENT CONTENT ---\n{doc_content}\n--- END DOCUMENT CONTENT ---"
-            ),
-            expected_output="A perfectly filled structured JSON object mapping the document's internal capital parameters.",
+            description=task_config["description"],
+            expected_output=task_config["expected_output"],
             agent=extractor_agent,
             output_json=RawEventExtraction
         )
@@ -319,7 +311,7 @@ class CorporateEvolutionEngine:
 
 if __name__ == "__main__":
     # Point directly to the folder target directory "input-data" as requested
-    TARGET_DIR = "./sample1"
+    TARGET_DIR = "./input-data"
     
     if not os.path.exists(TARGET_DIR):
         print(f"Creating '{TARGET_DIR}' folder directory. Please place your .md source documents inside it and rerun script.")

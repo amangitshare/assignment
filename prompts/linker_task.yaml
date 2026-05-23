@@ -1,0 +1,11 @@
+name: linker_task
+version: 1.0.0
+description: Task for extracting metadata for linking in Stage 1.
+template: |
+  Analyze the markdown document: '{{ doc_name }}'. Map context into the designated schema model.
+  Identify 'company_name', 'document_type' (SH-7, PAS-3, etc.), 'meeting_date' (DD/MM/YYYY), and extract resolution/explanatory capitals with complete share breakdowns if available.
+
+  --- START DOCUMENT CONTENT ---
+  {{ doc_content }}
+  --- END DOCUMENT CONTENT ---
+expected_output: JSON validation object.

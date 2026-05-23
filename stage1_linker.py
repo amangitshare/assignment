@@ -19,6 +19,7 @@ from typing import List, Optional, Dict, Literal
 from pydantic import BaseModel, Field
 from crewai import Agent, Task, Crew, Process, LLM
 from dotenv import load_dotenv
+from prompt_engine import manager
 
 load_dotenv(override=True)
 
@@ -95,20 +96,18 @@ class LinkerEngine:
         return unique_docs
 
     def build_extraction_crew(self, doc_name: str, doc_content: str) -> Crew:
+        agent_config = manager.render_agent("linker_agent")
         analyst = Agent(
-            role="Lead Corporate Compliance Auditor",
-            goal="Examine unstructured corporate filings to index legal entity attributes with 100% precision.",
-            backstory="Senior forensic accountant specialized in Indian MCA registrations, filings, and capital histories.",
+            role=agent_config["role"],
+            goal=agent_config["goal"],
+            backstory=agent_config["backstory"],
             llm=self.llm
         )
+        
+        task_config = manager.render_task("linker_task", {"doc_name": doc_name, "doc_content": doc_content})
         task = Task(
-            description=(
-                f"Analyze the markdown document: '{doc_name}'. Map context into the designated schema model.\n"
-                f"Identify 'company_name', 'document_type' (SH-7, PAS-3, etc.), 'meeting_date' (DD/MM/YYYY), "
-                f"and extract resolution/explanatory capitals with complete share breakdowns if available.\n\n"
-                f"--- START DOCUMENT CONTENT ---\n{doc_content}\n--- END DOCUMENT CONTENT ---"
-            ),
-            expected_output="JSON validation object.",
+            description=task_config["description"],
+            expected_output=task_config["expected_output"],
             agent=analyst,
             output_json=RawEventExtraction
         )
